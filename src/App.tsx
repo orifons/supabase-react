@@ -1,8 +1,5 @@
 function SupabaseApp() {
-
-  return (
-    <></>
-  )
+  return <></>
 }
 
 export default SupabaseApp

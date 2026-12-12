@@ -6,5 +6,5 @@ import SupabaseApp from './App.tsx'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SupabaseApp />
-  </StrictMode>,
+  </StrictMode>
 )
