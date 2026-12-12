@@ -1,12 +1,19 @@
 import { useState, useEffect } from 'react'
+import type { FormEvent } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabaseClient'
 import Avatar from './Avatar'
 
-export default function Account({ user }) {
+type AccountProps = {
+  user: User
+}
+
+export default function Account({ user }: AccountProps) {
   const [loading, setLoading] = useState(true)
-  const [username, setUsername] = useState(null)
-  const [website, setWebsite] = useState(null)
-  const [avatar_url, setAvatarUrl] = useState(null)
+  const [username, setUsername] = useState<string | null>(null)
+  const [website, setWebsite] = useState<string | null>(null)
+  const [avatar_url, setAvatarUrl] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
 
   useEffect(() => {
     let ignore = false
@@ -17,19 +24,19 @@ export default function Account({ user }) {
         .from('profiles')
         .select(`username, website, avatar_url`)
         .eq('id', user.id)
-        .single()
+        .maybeSingle()
 
       if (!ignore) {
         if (error) {
           console.warn(error)
-        } else if (data) {
-          setUsername(data.username)
-          setWebsite(data.website)
-          setAvatarUrl(data.avatar_url)
+          setMessage(`Could not load profile: ${error.message}`)
+        } else {
+          setUsername(data?.username ?? null)
+          setWebsite(data?.website ?? null)
+          setAvatarUrl(data?.avatar_url ?? null)
         }
+        setLoading(false)
       }
-
-      setLoading(false)
     }
 
     getProfile()
@@ -37,27 +44,31 @@ export default function Account({ user }) {
     return () => {
       ignore = true
     }
-  }, [user])
+  }, [user.id])
 
-  async function updateProfile(event, avatarUrl) {
-    event.preventDefault()
+  async function updateProfile(event?: FormEvent<HTMLFormElement>, avatarUrl?: string | null) {
+    if (event) {
+      event.preventDefault()
+    }
 
     setLoading(true)
+    setMessage('')
 
     const updates = {
       id: user.id,
       username,
       website,
-      avatar_url: avatarUrl,
-      updated_at: new Date(),
+      avatar_url: avatarUrl ?? avatar_url,
+      updated_at: new Date().toISOString(),
     }
 
     const { error } = await supabase.from('profiles').upsert(updates)
 
     if (error) {
-      alert(error.message)
+      setMessage(error.message)
     } else {
-      setAvatarUrl(avatarUrl)
+      setAvatarUrl(avatarUrl ?? avatar_url)
+      setMessage('Profile updated')
     }
     setLoading(false)
   }
@@ -67,18 +78,17 @@ export default function Account({ user }) {
       <Avatar
         url={avatar_url}
         size={150}
-        onUpload={(event, url) => {
-          updateProfile(event, url)
-        }}
+        onUpload={(url) => updateProfile(undefined, url)}
       />
       <div>
         <label htmlFor="email">Email</label>
-        <input id="email" type="text" value={user.email} disabled />
+        <input id="email" type="email" value={user.email ?? ''} disabled />
       </div>
       <div>
         <label htmlFor="username">Name</label>
         <input
           id="username"
+          name="username"
           type="text"
           required
           value={username || ''}
@@ -89,11 +99,13 @@ export default function Account({ user }) {
         <label htmlFor="website">Website</label>
         <input
           id="website"
+          name="website"
           type="url"
           value={website || ''}
           onChange={(e) => setWebsite(e.target.value)}
         />
       </div>
+      {message && <p role="alert">{message}</p>}
 
       <div>
         <button className="button block primary" type="submit" disabled={loading}>

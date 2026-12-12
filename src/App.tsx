@@ -1,25 +1,19 @@
 import { useEffect, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import Account from './components/Account';
 import Auth from './components/Auth';
 import { supabase } from './lib/supabaseClient';
 
 function App() {
-  const [claims, setClaims] = useState(null)
+  const [user, setUser] = useState<User | null>(null)
+  const [authLoading, setAuthLoading] = useState(true)
 
   useEffect(() => {
-    const loadClaims = async () => {
-      const {
-        data: { claims },
-      } = await supabase.auth.getClaims()
-      setClaims(claims)
-    }
-
-    loadClaims()
-
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      loadClaims()
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+      setAuthLoading(false)
     })
 
     return () => subscription.unsubscribe()
@@ -27,7 +21,7 @@ function App() {
 
   return (
     <div className="container" style={{ padding: '50px 0 100px 0' }}>
-      {!claims ? <Auth /> : <Account key={claims.sub} claims={claims} />}
+      {authLoading ? <p role="status">Loading...</p> : !user ? <Auth /> : <Account key={user.id} user={user} />}
     </div>
   )
 }

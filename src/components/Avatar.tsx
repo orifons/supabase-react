@@ -1,49 +1,80 @@
 import { useEffect, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { supabase } from '../lib/supabaseClient'
 
-export default function Avatar({ url, size, onUpload }) {
-  const [avatarUrl, setAvatarUrl] = useState(null)
+type AvatarProps = {
+  url: string | null
+  size: number
+  onUpload: (url: string) => void
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : 'An unexpected error occurred.'
+}
+
+export default function Avatar({ url, size, onUpload }: AvatarProps) {
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
-    if (url) downloadImage(url)
+    if (!url) {
+      queueMicrotask(() => setAvatarUrl(null))
+      return
+    }
+
+    const imagePath = url
+    let ignore = false
+    let objectUrl: string | null = null
+
+    async function downloadImage() {
+      try {
+        const { data, error } = await supabase.storage.from('avatars').download(imagePath)
+        if (error) {
+          throw error
+        }
+        if (!ignore) {
+          objectUrl = URL.createObjectURL(data)
+          setAvatarUrl(objectUrl)
+        }
+      } catch (error) {
+        if (!ignore) {
+          console.warn('Error downloading image:', getErrorMessage(error))
+        }
+      }
+    }
+
+    downloadImage()
+
+    return () => {
+      ignore = true
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl)
+      }
+    }
   }, [url])
 
-  async function downloadImage(path) {
-    try {
-      const { data, error } = await supabase.storage.from('avatars').download(path)
-      if (error) {
-        throw error
-      }
-      const url = URL.createObjectURL(data)
-      setAvatarUrl(url)
-    } catch (error) {
-      console.log('Error downloading image: ', error.message)
-    }
-  }
-
-  async function uploadAvatar(event) {
+  async function uploadAvatar(event: ChangeEvent<HTMLInputElement>) {
     try {
       setUploading(true)
 
-      if (!event.target.files || event.target.files.length === 0) {
+      const file = event.target.files?.[0]
+      if (!file) {
         throw new Error('You must select an image to upload.')
       }
 
-      const file = event.target.files[0]
       const fileExt = file.name.split('.').pop()
       const fileName = `${Math.random()}.${fileExt}`
       const filePath = `${fileName}`
 
-      let { error: uploadError } = await supabase.storage.from('avatars').upload(filePath, file)
+      const { error: uploadError } = await supabase.storage.from('avatars').upload(filePath, file)
 
       if (uploadError) {
         throw uploadError
       }
 
-      onUpload(event, filePath)
+      onUpload(filePath)
     } catch (error) {
-      alert(error.message)
+      console.warn('Error uploading avatar:', getErrorMessage(error))
     } finally {
       setUploading(false)
     }
